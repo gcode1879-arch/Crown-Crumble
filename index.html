@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Crown Crumble</title>
-<meta name="claude:search" content="Crown Crumble is a 3D split-screen party game for 2 to 4 players on one screen. Steer self-driving bumper cars, dash into the crown holder to steal the crown, and keep moving because the floor crumbles behind the king. Cookie-coloured arena with chiptune music. Similar to king-of-the-hill party brawlers.">
+<meta name="claude:search" content="Crown Crumble is a 3D split-screen party game for 2 to 4 players on one screen. Steer self-driving bumper cars, dash into the crown holder to steal the crown, and keep moving because the floor crumbles behind the king. Cookie-coloured arena with chiptune music. Includes online-style matches against bots, a ranked ladder from Dough to Cookie that resets monthly, and touch controls for phones.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <style>
 :root{--bg:#160b30;--ink:#fff7e0;--gold:#ffc83d;--pink:#ff4f8b;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -80,6 +80,13 @@ input{-webkit-user-select:text;user-select:text}
 .touch .dsh,.touch [data-b="0"],.touch #hrow,.touch table{display:none}
 @media (max-width:620px){.nm{display:none}}
 @media (max-width:520px){#top{top:calc(44px + env(safe-area-inset-top,0px));font-size:12px}#chat{top:calc(80px + env(safe-area-inset-top,0px))}}
+#rkc{cursor:pointer}#rkc:hover{outline:2px solid var(--gold)}
+#rlist{display:flex;flex-direction:column;gap:6px;width:100%}
+.rrow{display:flex;align-items:center;flex-wrap:wrap;gap:8px;background:#2a1655cc;border-radius:12px;padding:6px 12px;text-align:left}
+.rrow.cur{outline:3px solid var(--gold)}
+.tiers{display:flex;gap:6px;margin-left:auto;flex-wrap:wrap;justify-content:flex-end}
+.tp{font-size:12px;padding:2px 7px;border-radius:8px;background:#0006}
+.tp.on{background:var(--gold);color:var(--bg);font-weight:900}.tp.done{opacity:.5}
 </style></head><body>
 <canvas id="c"></canvas><div id="hud"></div><div id="big"></div>
 <button id="mute" title="Mute (M)"></button><button id="quit" class="hide" title="Back to lobby (Esc)"></button>
@@ -91,12 +98,14 @@ input{-webkit-user-select:text;user-select:text}
 <div class="crown" style="width:60px;height:60px"><svg viewBox="0 0 32 32"><path d="M3 24L1 8l9 7 6-11 6 11 9-7-2 16z"/><rect x="3" y="26" width="26" height="4" rx="2"/></svg></div>
 <h1>CROWN<br>CRUMBLE</h1>
 <div><span class="lbl">NAME</span><input id="nm" maxlength="14" autocomplete="off" spellcheck="false"></div>
-<div id="rkc" class="rk"></div>
+<div id="rkc" class="rk" role="button" tabindex="0" title="See all ranks"></div>
+<small class="sub" style="opacity:.8">Tap your rank to see all ranks</small>
+<small id="season" class="sub"></small>
 <small id="stat" class="sub"></small>
 <button class="btn" data-mode="ranked">RANKED</button>
 <button class="btn alt" data-mode="online">PLAY ONLINE</button>
 <button class="btn alt" data-mode="local">LOCAL PARTY</button>
-<small style="color:var(--gold);font-weight:900">NEW LOBBY UPDATE v3</small>
+<small style="color:var(--gold);font-weight:900">v1</small>
 <p class="sub" style="font-size:13px;opacity:.85">Ranked: top 2 win chocolate chips, bottom 2 lose them. Climb from Dough to Cookie.</p>
 </div>
 <div id="lb-local" class="sec hide">
@@ -119,6 +128,12 @@ input{-webkit-user-select:text;user-select:text}
 <div id="slots"></div>
 <p id="fs" class="sub">Searching for players…</p>
 <button class="btn alt" id="fcancel">CANCEL</button>
+</div>
+<div id="lb-ranks" class="sec hide">
+<h2>RANKS</h2>
+<p id="rseason" class="sub"></p>
+<div id="rlist"></div>
+<button class="btn alt" id="rback">BACK</button>
 </div>
 </div></div>
 <div id="end" class="ov hide"></div>
@@ -438,7 +453,7 @@ function endMatch(w){
     const place=s.indexOf(players[0]),bf=tierInfo(prof.chips);prof.games++;if(place===0)prof.wins++;
     if(mode==='ranked'){
       const d=[34-2*bf.r,10-bf.r,-(8+2*bf.r),-(14+3*bf.r)][place],old=prof.chips;prof.chips=Math.max(0,prof.chips+d);
-      const af=tierInfo(prof.chips),real=prof.chips-old;
+      const af=tierInfo(prof.chips),real=prof.chips-old;prof.best=Math.max(prof.best||0,af.i);
       extra='<div class="rs"><div class="rd '+(real>=0?'up':'dn')+'">'+IC.chip+' '+(real>=0?'+':'')+real+' chocolate chips</div><div class="rk">'+rankHTML(prof.chips)+'</div>'+(af.i>bf.i?'<div class="rup">RANK UP: '+af.name+'</div>':af.i<bf.i?'<div class="rdn">DEMOTED: '+af.name+'</div>':'')+'</div>';
     }else extra='<div class="rs"><small>Online record: '+prof.wins+' wins in '+prof.games+' games</small></div>';
     saveProf();
@@ -505,6 +520,8 @@ document.addEventListener('click',e=>{
   if(t.id==='again')again();
   if(t.id==='menu')toMenu();
   if(t.id==='fcancel'||t.id==='lback'){ft.forEach(clearTimeout);ft=[];showSec('main')}
+  if(t.id==='rback')showSec('main');
+  if(t.closest('#rkc')){renderRanks();showSec('ranks')}
   if(t.closest('#mute'))setMute();
   if(t.closest('#quit'))toMenu();
 });
@@ -528,9 +545,24 @@ function rankHTML(c){const k=tierInfo(c),top=k.hi===Infinity,pct=top?100:Math.ro
   return rankIcon(k.r,56)+'<div class="rinfo"><b>'+k.name+'</b><div class="pb"><i style="width:'+pct+'%"></i></div><small>'+IC.chip+' '+(top?c+' chips':(c-k.lo)+' / '+(k.hi-k.lo)+' to next')+'</small></div>'}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function cleanName(n){return String(n||'').replace(/[<>&"'`]/g,'').trim().slice(0,14)}
-function loadProf(){let d={};try{d=JSON.parse(localStorage.getItem('cc_prof')||'{}')||{}}catch(e){}
-  prof={name:cleanName(d.name)||('Cookie'+((Math.random()*900+100)|0)),chips:d.chips>0?d.chips|0:0,wins:d.wins|0,games:d.games|0}}
-function saveProf(){try{localStorage.setItem('cc_prof',JSON.stringify(prof))}catch(e){}}
+const SKEY='cc_prof_v1',YR0=2027;let profReady=false;
+function seasonOf(d){return d.getFullYear()<YR0?0:(d.getFullYear()-YR0)*12+d.getMonth()+1}
+function nextReset(d){return d.getFullYear()<YR0?new Date(YR0,0,1):new Date(d.getFullYear(),d.getMonth()+1,1)}
+function fmtD(d){try{return d.toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'})}catch(e){return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()}}
+function checkSeason(){const cur=seasonOf(new Date());if(prof.season!==cur){prof.season=cur;prof.chips=0;prof.reset=true;saveProf();return true}return false}
+function applyProf(d){prof={name:cleanName(d.name)||('Cookie'+((Math.random()*900+100)|0)),chips:d.chips>0?d.chips|0:0,wins:d.wins|0,games:d.games|0,best:d.best|0,season:typeof d.season==='number'?d.season:0,reset:!!d.reset,ts:d.ts||0}}
+function idbOpen(){return new Promise((res,rej)=>{try{const r=indexedDB.open('crown-crumble',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}})}
+function idbSet(j){idbOpen().then(db=>{db.transaction('kv','readwrite').objectStore('kv').put(j,'prof')}).catch(()=>{})}
+function idbGet(){return idbOpen().then(db=>new Promise(res=>{const q=db.transaction('kv').objectStore('kv').get('prof');q.onsuccess=()=>res(q.result||null);q.onerror=()=>res(null)})).catch(()=>null)}
+function loadProf(){
+  let d=null;for(const k of[SKEY,'cc_prof']){try{const v=localStorage.getItem(k);if(v){d=JSON.parse(v);break}}catch(e){}}
+  if(d)applyProf(d);else{applyProf({});prof.season=seasonOf(new Date())}
+  checkSeason();
+  try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
+  const ok=()=>{profReady=true};setTimeout(ok,1500);
+  idbGet().then(j=>{if(!j)return;let x;try{x=JSON.parse(j)}catch(e){return}if((x.ts||0)>(prof.ts||0)){applyProf(x);checkSeason();if(state==='menu'&&sec==='main')renderLobby()}}).then(ok,ok);
+}
+function saveProf(){if(!profReady)return;prof.ts=Date.now();const j=JSON.stringify(prof);try{localStorage.setItem(SKEY,j)}catch(e){}idbSet(j)}
 const NM='Kaito07 NoScopeNate xX_Vortex_Xx milkandcookies ZaynTheGreat lilbroccoli PixelPanda Mia.exe Dragonfly99 SirLagsALot toasty_tom FrostByte jess_plays OmegaLul Pepperoni_Pete CasualCarl Nova_Nine ghost.rider88 TacoTuesday SneakySam Brightside_B GG_Gabe CrispyKnight 8bitBella Lunar_Lenny SaltyPretzel quietstorm Haze_Hunter RyuTheRogue fizzypop99 DuskDancer WaffleKing_ Cinder_Fox MoonPie42 Zed_Zero Rowdy_Rae TinyTornado Echo_Eli KoalaKid JuniperJay Mochi_Mage VoltVixen ChaosCarla Skyler_Sky bubbleguppy Ash_Wednesday ItsJustDan yeet_master_ Marcus_M oliviaaa_ dreamer.leo BigBrainBen Tofu_Tom NightOwl_J RedPanda_Ray scoutXD Lil_Spoon CaptainCrunch_ hazelnutt Bagel_Boss PotatoPilot wifi_wizard Ravi_R7 SakuraStorm ElenaPlays CosmoKid_ ThatGuyGreg Bean_Machine Priya.P Jaden_2k Frostbitten_ DJ_Dizzy Pumpkin_Spice Wren_W Kiko_Kat BananaBandit Tyler_T_ ladybug_lou StaticShock RocketRiley Marshmallow_M Gizmo_G Nia_Nightly Jules_V Samurai_Sam Cheddar_Chad ZigZagZoe H4ZE_ Kenji_K SunnySideUp Ollie_Otter Mr_Muffin Tessa_T Doodle_Dev Rhys_Rocks Pancake_Paul Noor_N Cyber_Sloth Lucky_Lyra Quincy_Q BlueberryBlitz Dex_Dash Ana_Banana Toby_Turbo Cleo_C Gus_Gus_ OtisOnline VanillaVibes kitkat_kyle Zora_Z Finn_Fury RubyRush Leo_The_Lion MellowMarcy'.split(' ');
 const NA=['Swift','Silent','Pixel','Turbo','Lunar','Frosty','Salty','Crispy','Neon','Cosmic','Rapid','Sleepy','Spicy','Mighty','Tiny','Shadow','Golden','Wild','Cheeky','Lucky'],NB=['Fox','Wolf','Panda','Ninja','Knight','Wizard','Potato','Waffle','Tiger','Falcon','Goblin','Raccoon','Pilot','Bandit','Gamer','Rogue','Otter','Sloth','Viper','Moth'];
 function randName(){if(Math.random()<.55)return NM[(Math.random()*NM.length)|0];const a=NA[(Math.random()*20)|0],b=NB[(Math.random()*20)|0],r=Math.random(),n=(Math.random()*99)|0;return r<.34?a+b+n:r<.67?a+'_'+b:'xX'+a+b+'Xx'}
@@ -556,8 +588,20 @@ function botSay(p,type,force){
   lastChat=now;const a=CHAT[type];chat(p,a[(Math.random()*a.length)|0]);
 }
 function botStart(){if(mode==='local')return;players.filter(q=>q.ai).forEach((q,i)=>setTimeout(()=>botSay(q,'start',true),600+i*900+Math.random()*700))}
-function showSec(n){sec=n;for(const x of['main','local','find'])$('#lb-'+x).classList.toggle('hide',x!==n)}
-function renderLobby(){$('#rkc').innerHTML=rankHTML(prof.chips);$('#nm').value=prof.name;$('#stat').textContent=prof.wins+' wins in '+prof.games+' online games'}
+function showSec(n){sec=n;for(const x of['main','local','find','ranks'])$('#lb-'+x).classList.toggle('hide',x!==n)}
+function renderLobby(){
+  checkSeason();$('#rkc').innerHTML=rankHTML(prof.chips);$('#nm').value=prof.name;$('#stat').textContent=prof.wins+' wins in '+prof.games+' online games';
+  $('#season').textContent=prof.reset?'New season! Your rank was reset to DOUGH I with 0 chips.':'Ranks reset on '+fmtD(nextReset(new Date()));
+}
+function renderRanks(){
+  checkSeason();const my=tierInfo(prof.chips),bi=Math.max(prof.best||0,my.i);let h='';
+  for(let r=0;r<7;r++){
+    let tp='';for(let t=0;t<3;t++){const i=r*3+t;let lo=0;for(let k=0;k<i;k++)lo+=TCOST(k);tp+='<span class="tp'+(i===my.i?' on':i<my.i?' done':'')+'">'+TN[t]+' · '+lo+'+</span>'}
+    h+='<div class="rrow'+(r===my.r?' cur':'')+'">'+rankIcon(r,40)+'<b>'+RK[r]+'</b><div class="tiers">'+tp+'</div></div>';
+  }
+  $('#rlist').innerHTML=h;
+  $('#rseason').innerHTML='You: <b>'+my.name+'</b> ('+prof.chips+' chips). Best: '+RK[(bi/3)|0]+' '+TN[bi%3]+'.<br>Numbers show the chips needed for each tier. All ranks reset to DOUGH I on '+fmtD(nextReset(new Date()))+', then on the 1st of every month.';
+}
 function renderSlots(n){
   const my=tierInfo(prof.chips),row=(nm,ti,ping,me)=>'<div class="slot">'+rankIcon((ti/3)|0,30)+'<b>'+esc(nm)+(me?' (you)':'')+'</b><small>'+RK[(ti/3)|0]+' '+TN[ti%3]+'</small><small class="ping">'+ping+' ms</small></div>';
   let h=row(prof.name,my.i,24,1);
@@ -565,7 +609,7 @@ function renderSlots(n){
   $('#slots').innerHTML=h;
 }
 function openFind(m){
-  ft.forEach(clearTimeout);ft=[];mode=m;opp=mkOpps();showSec('find');
+  ft.forEach(clearTimeout);ft=[];checkSeason();if(m==='ranked'&&prof.reset){prof.reset=false;saveProf()}mode=m;opp=mkOpps();showSec('find');
   $('#fh').textContent=m==='ranked'?'RANKED MATCH':'ONLINE MATCH';$('#fs').textContent='Searching for players…';
   renderSlots(1);let t=700;
   for(let i=2;i<=4;i++){t+=450+Math.random()*1100;ft.push(setTimeout(()=>renderSlots(i),t))}
@@ -585,6 +629,7 @@ function initLobby(){
   $('#nm').addEventListener('input',e=>{const v=cleanName(e.target.value);if(v){prof.name=v;saveProf()}});
   $('#nm').addEventListener('change',e=>{e.target.value=prof.name});
   renderLobby();showSec('main');
+  addEventListener('pagehide',saveProf);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')saveProf()});
 }
 /* ---------- boot + loading screen ---------- */
 async function boot(){
